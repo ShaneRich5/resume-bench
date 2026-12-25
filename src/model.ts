@@ -216,38 +216,48 @@ export function newResume(w: Workspace, name = "My resume"): Resume {
   };
 }
 
-export function resolve(w: Workspace, r: Resume): Resolved {
+export const resolve = (w: Workspace, r: Resume): Resolved => resolveWithRefs(w, r).doc;
+
+/** Also says which block each printed bullet came from: refs[section][entry][bullet]. */
+export function resolveWithRefs(w: Workspace, r: Resume): { doc: Resolved; refs: string[][][] } {
+  const refs: string[][][] = [];
+  const sections: Resolved["sections"] = [];
+  for (const s of r.sections) {
+    if (s.hidden) continue;
+    if (s.type === "lines") {
+      const lines = s.lines.filter((l) => !l.hidden && (l.label.trim() || l.text.trim())).map(({ label, text }) => ({ label, text }));
+      if (!lines.length) continue;
+      sections.push({ title: s.title, entries: [], lines });
+      refs.push([]);
+      continue;
+    }
+    const entries: Resolved["sections"][number]["entries"] = [];
+    const ids: string[][] = [];
+    for (const e of s.entries) {
+      const role = w.roles.find((x) => x.id === e.roleId);
+      if (!role) continue;
+      const kept = e.picks.flatMap((p) => {
+        const b = w.blocks.find((x) => x.id === p.blockId);
+        const text = b ? blockText(b, p.wordingId).trim() : "";
+        return text ? [{ id: p.blockId, text }] : [];
+      });
+      entries.push({ title: role.title, org: role.org, place: role.place, dates: dates(role), bullets: kept.map((k) => k.text) });
+      ids.push(kept.map((k) => k.id));
+    }
+    if (!entries.length) continue;
+    sections.push({ title: s.title, entries, lines: [] });
+    refs.push(ids);
+  }
   return {
-    name: w.profile.name,
-    headline: r.headline,
-    contact: w.profile.contact.filter((c) => c.trim()),
-    summary: r.summary.trim(),
-    look: { ...r.look },
-    sections: r.sections
-      .filter((s) => !s.hidden)
-      .map((s) => {
-        if (s.type === "lines")
-          return {
-            title: s.title,
-            entries: [],
-            lines: s.lines.filter((l) => !l.hidden && (l.label.trim() || l.text.trim())).map(({ label, text }) => ({ label, text })),
-          };
-        return {
-          title: s.title,
-          lines: [],
-          entries: s.entries.flatMap((e) => {
-            const role = w.roles.find((x) => x.id === e.roleId);
-            if (!role) return [];
-            const bullets = e.picks.flatMap((p) => {
-              const b = w.blocks.find((x) => x.id === p.blockId);
-              const t = b ? blockText(b, p.wordingId).trim() : "";
-              return t ? [t] : [];
-            });
-            return [{ title: role.title, org: role.org, place: role.place, dates: dates(role), bullets }];
-          }),
-        };
-      })
-      .filter((s) => s.entries.length || s.lines.length),
+    refs,
+    doc: {
+      name: w.profile.name,
+      headline: r.headline,
+      contact: w.profile.contact.filter((c) => c.trim()),
+      summary: r.summary.trim(),
+      look: { ...r.look },
+      sections,
+    },
   };
 }
 
@@ -310,6 +320,11 @@ export function removePick(resume: Resume, blockId: string): void {
 
 export const pickedIds = (r: Resume | undefined) =>
   new Set(r?.sections.flatMap((s) => (s.type === "roles" ? s.entries.flatMap((e) => e.picks.map((p) => p.blockId)) : [])) ?? []);
+
+export const usedBy = (w: Workspace, blockId: string, wordingId?: string) =>
+  w.resumes.filter((r) =>
+    r.sections.some((s) => s.type === "roles" && s.entries.some((e) => e.picks.some((p) => p.blockId === blockId && (!wordingId || p.wordingId === wordingId)))),
+  );
 
 /** Applies one accepted suggestion to the resume it was written for. */
 export function applySuggestion(w: Workspace, resume: Resume, s: Suggestion): void {

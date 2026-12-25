@@ -1,4 +1,4 @@
-import "@fontsource-variable/archivo";
+import "@fontsource-variable/instrument-sans";
 import { createRoot } from "react-dom/client";
 import { start } from "./store";
 import { App } from "./ui/App";

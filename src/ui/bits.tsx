@@ -1,17 +1,50 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { undo } from "../store";
+
+/* ---- icons ---- */
+
+const PATHS = {
+  grip: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
+  eye: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z",
+  off: "M2 2l12 12M6.5 3.7A6 6 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a11 11 0 0 1-1.9 2.4M4.2 4.9A10.6 10.6 0 0 0 1.5 8S4 12.5 8 12.5a6 6 0 0 0 3-.8",
+  x: "M4 4l8 8M12 4l-8 8",
+  more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
+  down: "M4.5 6.5L8 10l3.5-3.5",
+  undo: "M5.5 3L2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H6",
+  plus: "M8 3.5v9M3.5 8h9",
+  check: "M3.5 8.5l3 3 6-7",
+  lock: "M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3.5 7h9v6.5h-9z",
+  back: "M9.5 3.5L5 8l4.5 4.5",
+  type: "M2 12.5L5.500 3.500 9 12.500M3.200 9.500h4.600M14 12.500V8M14 10.300a2 2.200 0 1 1-4 0 2 2.200 0 0 1 4 0z",
+  whole: "M3.500 2h9v12h-9zM6 5h4M6 7.500h4",
+  wide: "M2 3v10M14 3v10M4.500 8h7M6.500 6l-2 2 2 2M9.500 6l2 2-2 2",
+};
+export type IconName = keyof typeof PATHS;
+export const Icon = ({ name }: { name: IconName }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={name === "grip" || name === "more" ? 2.2 : 1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={PATHS[name]} />
+  </svg>
+);
+
+export const IconButton = ({ icon, label, onClick, pressed, disabled }: { icon: IconName; label: string; onClick: () => void; pressed?: boolean; disabled?: boolean }) => (
+  <button type="button" className="icon" aria-label={label} title={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <Icon name={icon} />
+  </button>
+);
 
 /* ---- fields ---- */
 
-type FieldProps = { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; hint?: string; quiet?: boolean };
+type FieldProps = { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hint?: ReactNode; bare?: boolean; className?: string };
 
-export function Field({ label, value, onChange, placeholder, type = "text", hint, quiet }: FieldProps) {
+const box = (bare?: boolean, extra = "") => `field${bare ? " bare" : ""} ${extra}`.trim();
+
+export function Field({ label, value, onChange, placeholder, type = "text", hint, bare, className }: FieldProps & { type?: string }) {
   const id = useId();
   return (
-    <div className={quiet ? "field quiet" : "field"}>
+    <div className={box(bare, className)}>
       <label htmlFor={id}>{label}</label>
       <input id={id} type={type} value={value} placeholder={placeholder} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
       {hint && <small>{hint}</small>}
@@ -19,82 +52,123 @@ export function Field({ label, value, onChange, placeholder, type = "text", hint
   );
 }
 
-export function Area({ label, value, onChange, placeholder, hint, rows = 2, quiet, autoFocus }: FieldProps & { rows?: number; autoFocus?: boolean }) {
+export function Area({ label, value, onChange, placeholder, hint, rows = 1, bare, className, autoFocus, onKeyDown }: FieldProps & { rows?: number; autoFocus?: boolean; onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void }) {
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
     const fit = () => {
       el.style.height = "auto";
-      el.style.height = `${el.scrollHeight + 2}px`;
+      el.style.height = `${el.scrollHeight + (bare ? 0 : 2)}px`;
     };
     fit();
-    const seen = { w: el.clientWidth };
+    let w = el.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (el.clientWidth !== seen.w) {
-        seen.w = el.clientWidth;
-        fit();
-      }
+      if (el.clientWidth === w) return;
+      w = el.clientWidth;
+      fit();
     });
     ro.observe(el);
+    void document.fonts?.ready.then(fit);
     return () => ro.disconnect();
-  }, [value]);
+  }, [value, bare]);
+  useEffect(() => {
+    if (autoFocus) ref.current!.setSelectionRange(value.length, value.length);
+  }, []);
   return (
-    <div className={quiet ? "field quiet" : "field"}>
+    <div className={box(bare, className)}>
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} ref={ref} rows={rows} value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
+      <textarea id={id} ref={ref} rows={rows} value={value} placeholder={placeholder} autoFocus={autoFocus} onKeyDown={onKeyDown} onChange={(e) => onChange(e.target.value)} />
       {hint && <small>{hint}</small>}
     </div>
   );
 }
 
-export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+/** `face` shows fixed words in place of the current choice, for a list that acts more like a button. */
+export function Choice<T extends string>({ label, value, options, onChange, bare, className, face }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; bare?: boolean; className?: string; face?: string }) {
   const id = useId();
   return (
-    <div className="field">
+    <div className={box(bare, `choice ${face ? "faced " : ""}${className ?? ""}`)}>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
+      <span>
+        {face && <span aria-hidden>{face}</span>}
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
+          {options.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+        <Icon name="down" />
+      </span>
     </div>
   );
 }
 
 /** A list typed as "a, b, c". Keeps the raw text while typing so commas and spaces survive. */
-export function ListField({ label, value, onChange, placeholder, hint }: { label: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string; hint?: string }) {
+export function ListField({ value, onChange, ...rest }: Omit<FieldProps, "value" | "onChange"> & { value: string[]; onChange: (v: string[]) => void }) {
   const [raw, setRaw] = useState(value.join(", "));
   const parse = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
   useEffect(() => {
     if (parse(raw).join() !== value.join()) setRaw(value.join(", "));
   }, [value]);
-  return <Field label={label} value={raw} placeholder={placeholder} hint={hint} onChange={(v) => (setRaw(v), onChange(parse(v)))} />;
+  return <Field {...rest} value={raw} onChange={(v) => (setRaw(v), onChange(parse(v)))} />;
 }
 
-/* ---- icons ---- */
+/** One line that adds something on Enter and stays ready for the next. */
+export function QuickAdd({ label, onAdd }: { label: string; onAdd: (text: string) => void }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    if (!text.trim()) return;
+    onAdd(text.trim());
+    setText("");
+  };
+  return (
+    <form className="quick" onSubmit={(e) => (e.preventDefault(), add())}>
+      <Icon name="plus" />
+      <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />
+      {text.trim() && <button type="submit">Add</button>}
+    </form>
+  );
+}
 
-const PATHS = {
-  grip: "M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01",
-  eye: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z",
-  off: "M2 2l12 12M6.5 3.7A6 6 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a11 11 0 0 1-1.9 2.4M4.2 4.9A10.600 10.600 0 0 0 1.500 8S4 12.500 8 12.500a6 6 0 0 0 3-.8",
-  x: "M4 4l8 8M12 4l-8 8",
-  up: "M8 13V3M4 7l4-4 4 4",
-  down: "M8 3v10M4 9l4 4 4-4",
-};
-export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
-  <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={name === "grip" ? 2.4 : 1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={PATHS[name]} />
-  </svg>
-);
+/* ---- a small menu ---- */
 
-export const IconButton = ({ icon, label, onClick, pressed }: { icon: keyof typeof PATHS; label: string; onClick: () => void; pressed?: boolean }) => (
-  <button type="button" className="icon" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
-    <Icon name={icon} />
-  </button>
-);
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean } | false | null | undefined;
+
+export function Menu({ label, items, children }: { label: string; items?: MenuItem[]; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !ref.current!.contains(e.target as Node) && setOpen(false);
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      ref.current!.querySelector("button")!.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", key));
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <button type="button" className="icon" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={children ? "type" : "more"} />
+      </button>
+      {open && (
+        <div className="menu-list">
+          {children}
+          {items?.map((i) => i && (
+            <button type="button" key={i.label} className={i.danger ? "danger" : undefined} onClick={() => (setOpen(false), i.onClick())}>
+              {i.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ---- drag to reorder ---- */
 
@@ -119,7 +193,7 @@ export function Sortable<T>({ items, idOf, label, onMove, children, className }:
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <div className={className}>
           {items.map((t) => (
-            <Row key={idOf(t)} id={idOf(t)} label={label(t)}>
+            <Row key={idOf(t)} id={idOf(t)} label={label(t)} alone={items.length < 2}>
               {(grip) => children(t, grip)}
             </Row>
           ))}
@@ -129,10 +203,10 @@ export function Sortable<T>({ items, idOf, label, onMove, children, className }:
   );
 }
 
-function Row({ id, label, children }: { id: string; label: string; children: (grip: ReactNode) => ReactNode }) {
+function Row({ id, label, alone, children }: { id: string; label: string; alone: boolean; children: (grip: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   const grip = (
-    <button type="button" className="icon grip" ref={setActivatorNodeRef} aria-label={`Move ${label}`} title="Drag to move" {...attributes} {...listeners}>
+    <button type="button" className="icon grip" ref={setActivatorNodeRef} aria-label={`Move ${label}`} title="Drag to move" hidden={alone} {...attributes} {...listeners}>
       <Icon name="grip" />
     </button>
   );
@@ -162,7 +236,7 @@ export function Notes() {
   return (
     <div className="notes" role="status">
       {note && (
-        <div className="note">
+        <div className="note" key={note.id}>
           <span>{note.text}</span>
           {note.undo && (
             <button type="button" onClick={() => (undo(), setNote(null))}>

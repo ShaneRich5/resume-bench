@@ -3,13 +3,26 @@ import { useSyncExternalStore } from "react";
 import { Workspace, emptyWorkspace } from "./model";
 import { EXAMPLES } from "./examples";
 
-/* Everything lives in this browser's IndexedDB. "mine" is the person's own workspace; examples open
-   in a slot of their own, so looking at one never touches real data. */
+/* Everything lives in this browser's IndexedDB. The main page only ever opens "mine"; the example page
+   only ever opens an example, so looking around never touches real data. */
+
+export const EXAMPLE = document.documentElement.dataset.page === "example";
+export const HOME = EXAMPLE ? "../" : "./";
+export const EXAMPLE_PAGE = EXAMPLE ? "./" : "./example/";
 
 export type Slot = "mine" | `example:${string}`;
-type State = { ready: boolean; slot: Slot; ws: Workspace; save: "saved" | "saving" | "failed"; undo: number };
+type State = {
+  ready: boolean;
+  slot: Slot;
+  ws: Workspace;
+  save: "saved" | "saving" | "failed";
+  undo: number;
+  /** Saved data this version can't read. Shown for rescue, and never written over. */
+  broken?: unknown;
+};
 
-let state: State = { ready: false, slot: "mine", ws: emptyWorkspace(), save: "saved", undo: 0 };
+const slotOf = (id: string | null): Slot | undefined => (EXAMPLES.some((e) => e.id === id) ? `example:${id}` : undefined);
+let state: State = { ready: false, slot: EXAMPLE ? `example:${EXAMPLES[0]!.id}` : "mine", ws: emptyWorkspace(), save: "saved", undo: 0 };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -20,11 +33,15 @@ export const useStore = () => useSyncExternalStore((l) => (listeners.add(l), () 
 
 let db: IDBPDatabase | undefined;
 const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("resume-bench");
-const SLOT_KEY = "resume-bench:slot";
+const LAST = "resume-bench:example";
 
 async function load(slot: Slot): Promise<Workspace> {
   const saved = await db?.get("workspaces", slot);
-  if (saved) return Workspace.parse(saved);
+  if (saved) {
+    const read = Workspace.safeParse(saved);
+    if (read.success) return read.data;
+    if (slot === "mine") throw saved;
+  }
   return slot === "mine" ? emptyWorkspace() : EXAMPLES.find((e) => `example:${e.id}` === slot)?.make() ?? emptyWorkspace();
 }
 
@@ -39,12 +56,20 @@ export async function start() {
   } catch {
     set({ save: "failed" });
   }
-  let slot: Slot = "mine";
+  let slot = state.slot;
+  if (EXAMPLE) {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(LAST);
+    } catch {}
+    slot = slotOf(new URLSearchParams(location.search).get("who")) ?? slotOf(last) ?? slot;
+  }
   try {
-    const s = localStorage.getItem(SLOT_KEY);
-    if (s === "mine" || EXAMPLES.some((e) => `example:${e.id}` === s)) slot = s as Slot;
-  } catch {}
-  set({ slot, ws: await load(slot), ready: true });
+    set({ slot, ws: await load(slot), ready: true });
+  } catch (broken) {
+    set({ ready: true, broken });
+    return;
+  }
   if (channel)
     channel.onmessage = async (e) => {
       // Another tab saved. Follow it, unless this tab has something unsaved of its own.
@@ -59,13 +84,23 @@ export async function openSlot(slot: Slot) {
   history.length = 0;
   set({ slot, ws: await load(slot), undo: 0 });
   try {
-    localStorage.setItem(SLOT_KEY, slot);
+    if (slot !== "mine") localStorage.setItem(LAST, slot.slice("example:".length));
   } catch {}
 }
 
 export async function resetSlot(slot: Slot) {
+  await flush();
   await db?.delete("workspaces", slot);
   await openSlot(slot);
+}
+
+/** Puts the open example back to how it started. True if anything had changed. */
+export async function freshExample(): Promise<boolean> {
+  await flush();
+  const seed = EXAMPLES.find((e) => `example:${e.id}` === state.slot);
+  if (!seed || JSON.stringify(state.ws) === JSON.stringify(seed.make())) return false;
+  await resetSlot(state.slot);
+  return true;
 }
 
 /* ---- saving ---- */

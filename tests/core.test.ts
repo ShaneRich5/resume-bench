@@ -3,7 +3,7 @@ import { buildAsk, checkSuggestion, readReply, unsupported } from "../src/assist
 import { EXAMPLES } from "../src/examples";
 import { fromFolder, fromOldBackup, toFolder, toZip } from "../src/files";
 import { matchJob, mentions, postingTerms } from "../src/match";
-import { applySuggestion, blockText, pickedIds, plainText, resolve } from "../src/model";
+import { applySuggestion, blockText, pickedIds, plainText, resolve, resolveWithRefs } from "../src/model";
 import { unzipSync } from "fflate";
 
 const eng = () => EXAMPLES[0]!.make();
@@ -151,5 +151,37 @@ describe("old Resume Bench backups", () => {
     expect(pickedIds(w.resumes[1]).size).toBe(1);
     expect(plainText(resolve(w, w.resumes[0]!))).toContain("Tools: Figma");
     expect(w.profile.contact).toEqual(["NYC", "sam@example.com"]);
+  });
+});
+
+describe("examples", () => {
+  it("each has what the walkthrough points at", () => {
+    for (const e of EXAMPLES) {
+      const w = e.make();
+      const job = w.jobs.find((j) => j.status === "interested")!;
+      const resume = w.resumes.find((r) => r.id === job.resumeId)!;
+      expect(w.blocks.some((b) => !pickedIds(resume).has(b.id)), `${e.id}: something left off`).toBe(true);
+      const flags = job.suggestions.map((s) => checkSuggestion(w, s));
+      expect(flags.filter((f) => f.length), `${e.id}: exactly one planted claim`).toHaveLength(1);
+      const m = matchJob(w, job, resume);
+      expect(Math.min(m.onResume.length, m.inLibrary.length, m.missing.length), `${e.id}: all three kinds of match`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("linking the page to the editor", () => {
+  it("names the block behind every printed bullet", () => {
+    for (const e of EXAMPLES) {
+      const w = e.make();
+      for (const r of w.resumes) {
+        const { doc, refs } = resolveWithRefs(w, r);
+        expect(refs).toHaveLength(doc.sections.length);
+        doc.sections.forEach((s, i) =>
+          s.entries.forEach((en, j) =>
+            en.bullets.forEach((b, k) => expect(w.blocks.find((x) => x.id === refs[i]![j]![k])!.wordings.map((x) => x.text)).toContain(b)),
+          ),
+        );
+      }
+    }
   });
 });

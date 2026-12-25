@@ -1,10 +1,12 @@
 import { Document, Font, Link, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
+import sans from "./fonts/SourceSans3_400Regular.ttf?url";
+import sansBold from "./fonts/SourceSans3_600SemiBold.ttf?url";
+import serif from "./fonts/SourceSerif4_400Regular.ttf?url";
+import serifBold from "./fonts/SourceSerif4_600SemiBold.ttf?url";
 import type { Resolved } from "./model";
 
-const base = new URL(import.meta.env.BASE_URL, document.baseURI).href;
-const face = (file: string, weight: number) => ({ src: `${base}fonts/${file}.ttf`, fontWeight: weight });
-Font.register({ family: "sans", fonts: [face("SourceSans3_400Regular", 400), face("SourceSans3_600SemiBold", 600)] });
-Font.register({ family: "serif", fonts: [face("SourceSerif4_400Regular", 400), face("SourceSerif4_600SemiBold", 600)] });
+Font.register({ family: "sans", fonts: [{ src: sans, fontWeight: 400 }, { src: sansBold, fontWeight: 600 }] });
+Font.register({ family: "serif", fonts: [{ src: serif, fontWeight: 400 }, { src: serifBold, fontWeight: 600 }] });
 // Keep words whole: applicant tracking software reads a hyphenated word as two.
 Font.registerHyphenationCallback((word) => [word]);
 

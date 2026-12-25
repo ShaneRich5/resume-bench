@@ -20,8 +20,26 @@ const policy: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: POLICY }, injectTo: "head-prepend" }],
 };
 
+/* Pages worth finding. Add new ones here so they reach the sitemap. The address is only known when
+   publishing, so local builds skip the file. */
+const PAGES = ["", "example/"];
+const sitemap: Plugin = {
+  name: "sitemap",
+  apply: "build",
+  generateBundle() {
+    const site = process.env.SITE_URL?.replace(/\/*$/, "/");
+    if (!site) return;
+    const urls = PAGES.map((p) => `  <url><loc>${site}${p}</loc></url>`).join("\n");
+    this.emitFile({ type: "asset", fileName: "sitemap.xml", source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n` });
+  },
+};
+
 export default defineConfig({
   base: "./", // works at username.github.io/anything and on a custom domain
-  plugins: [react(), policy],
-  build: { target: "es2022", chunkSizeWarningLimit: 2500 },
+  plugins: [react(), policy, sitemap],
+  build: {
+    target: "es2022",
+    chunkSizeWarningLimit: 2500,
+    rollupOptions: { input: ["index.html", "example/index.html"] },
+  },
 });

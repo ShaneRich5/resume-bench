@@ -143,6 +143,7 @@ What we're looking for
           { id: "l2", label: "Languages", text: "English, conversational Spanish", hidden: false },
         ];
       base.updatedAt = "2026-12-19";
+      removePick(base, "b-inv");
       w.resumes = [base];
       w.jobs = [
         {
@@ -152,7 +153,127 @@ What we're looking for
 You will manage calendars and scheduling for a team of 20, handle data entry and records management in Excel, answer phones at the front desk, prepare invoices in QuickBooks, and help with onboarding new staff.
 
 We're looking for strong communication, customer service experience, and comfort with Microsoft Office. Spanish is a plus.`,
-          asked: [], suggestions: [], gaps: [],
+          asked: ["b-sched", "b-train", "b-desk", "b-front", "b-inv"],
+          suggestions: [
+            { id: "g1", type: "add", blockId: "b-inv", reason: "The post asks for records management in Excel.", state: "open" },
+            { id: "g2", type: "reword", blockId: "b-sched", text: "Managed weekly calendars for a team of 14 across 3 shifts a day, covering last-minute gaps without overtime.", reason: "The post calls this calendars and scheduling.", state: "open" },
+            { id: "g3", type: "reword", blockId: "b-desk", text: "Answered about 60 customer questions a day by phone, email and in person, and prepared invoices in QuickBooks.", reason: "Covers the front desk and invoicing.", state: "open" },
+          ],
+          gaps: ["QuickBooks or invoicing"],
+        },
+      ];
+    },
+  },
+  {
+    id: "graduate",
+    label: "Recent graduate",
+    about: "Coursework, a campus job and a first full-time role",
+    profile: {
+      name: "Priya Lindqvist",
+      headline: "Data Analyst",
+      contact: ["Jersey City, NJ", "priya.lindqvist@example.com", "(555) 010-0119", "linkedin.com/in/example"],
+    },
+    roles: [
+      {
+        id: "p-library", kind: "work", title: "Student Data Assistant", org: "Meadowlark University Library", place: "Newark, NJ", start: "Sep 2024", end: "May 2026",
+        blocks: [
+          { id: "b-visits", text: "Built a weekly dashboard of library visits that set staffing for three branches.", also: "Turned door-counter data into a weekly Tableau dashboard that three branches use to plan staffing.", facts: "Tableau, fed from door counters. 3 branches. Replaced a spreadsheet that took a morning to update.", skills: ["Tableau", "data visualization", "reporting"] },
+          { id: "b-clean", text: "Cleaned 48,000 catalog records with Python, merging duplicates that had hidden 2,300 books from search.", facts: "48,000 records. Python with pandas. 2,300 duplicates merged. Checked by two librarians.", skills: ["Python", "pandas", "data cleaning"] },
+          { id: "b-desk2", text: "Helped students and faculty find sources at the research desk, eight hours a week.", facts: "8 hours a week for four semesters.", skills: ["customer service", "research"] },
+        ],
+      },
+      {
+        id: "p-transit", kind: "project", title: "Bus Delay Study", org: "Senior project", place: "", start: "2026", end: "",
+        blocks: [
+          { id: "b-bus", text: "Analyzed a year of bus arrival data in SQL and found two intersections behind 40% of delays on one route.", facts: "PostgreSQL. 1.1 million rows of public data. One route. 2 intersections, 40% of delay minutes. Team of 3, I did the analysis.", skills: ["SQL", "PostgreSQL", "data analysis"] },
+          { id: "b-present", text: "Presented the findings to the city's transit planners, who added the route to a signal timing review.", facts: "20-minute talk in April 2026. The review is still under way.", skills: ["presentations", "communication"] },
+        ],
+      },
+      {
+        id: "p-uni", kind: "education", title: "B.S. Statistics", org: "Meadowlark University", place: "", start: "2022", end: "2026",
+        blocks: [{ id: "b-tutor", text: "Tutored 12 students a semester in introductory statistics.", facts: "12 students a semester for 3 semesters. R and Excel.", skills: ["R", "Excel", "teaching"] }],
+      },
+    ],
+    finish(w) {
+      const base = newResume(w, "Tidewater, Junior Analyst");
+      base.id = "r-grad";
+      base.summary = "Statistics graduate who turns messy data into decisions people act on.";
+      removePick(base, "b-desk2");
+      removePick(base, "b-present");
+      const skills = base.sections.at(-1)!;
+      if (skills.type === "lines") skills.lines = [{ id: "l1", label: "Tools", text: "SQL, Python, R, Tableau, Excel", hidden: false }];
+      base.updatedAt = "2026-12-20";
+      w.resumes = [base];
+      w.jobs = [
+        {
+          id: "j-tide", company: "Tidewater Insurance", title: "Junior Data Analyst", url: "", deadline: "2027-01-11", status: "interested", resumeId: "r-grad", notes: "", createdAt: "2026-12-19",
+          posting: `Tidewater Insurance is looking for a Junior Data Analyst to join our claims team.
+
+You'll write SQL every day, build dashboards in Tableau, and present what you find to people who don't work with data. You should be comfortable with Excel and Python. Experience with Snowflake or dbt is a plus.
+
+We care about clear communication and careful data cleaning. New graduates are welcome.`,
+          asked: ["b-visits", "b-clean", "b-bus", "b-tutor", "b-present", "b-desk2"],
+          suggestions: [
+            { id: "g1", type: "add", blockId: "b-present", reason: "The post asks for presenting to people outside data.", state: "open" },
+            { id: "g2", type: "reword", blockId: "b-bus", text: "Queried 1.1 million rows of bus data in SQL and Snowflake, tracing 40% of one route's delays to two intersections.", reason: "Leads with daily SQL work.", state: "open" },
+          ],
+          gaps: ["Snowflake or dbt"],
+        },
+      ];
+    },
+  },
+  {
+    id: "designer",
+    label: "Freelance designer going in-house",
+    about: "Client projects pulled together into one steady story",
+    profile: {
+      name: "Tomasz Okoye",
+      headline: "Product Designer",
+      contact: ["Brooklyn, NY", "tomasz.okoye@example.com", "tomaszokoye.example.com"],
+    },
+    roles: [
+      {
+        id: "p-free", kind: "work", title: "Freelance Product Designer", org: "Self-employed", place: "Brooklyn, NY", start: "Feb 2021", end: "Present",
+        blocks: [
+          { id: "b-checkout", text: "Redesigned checkout for a ceramics shop, raising completed orders from 52% to 67%.", also: "Ran five interviews and two rounds of testing to redesign a shop's checkout, taking completed orders from 52% to 67%.", facts: "Fern & Kiln. 52% to 67% over 3 months. Figma. 5 customer interviews, 2 rounds of testing.", skills: ["Figma", "user research", "usability testing", "e-commerce"] },
+          { id: "b-booking", text: "Designed a booking app for a chain of six barbershops, from first sketches to launch.", facts: "iOS and Android. 6 shops. Worked with 2 engineers for 5 months.", skills: ["Figma", "prototyping", "mobile"] },
+          { id: "b-system", text: "Built a design system of 40 components that let two client teams ship without me.", facts: "40 components in Figma with written guidelines. Two clients still use it.", skills: ["design systems", "Figma", "documentation"] },
+          { id: "b-clients", text: "Ran 23 projects for 14 clients, keeping scope, schedule and budget in one shared plan.", facts: "23 projects, 14 clients since 2021. Notion for planning.", skills: ["project management", "Notion"] },
+        ],
+      },
+      {
+        id: "p-agency", kind: "work", title: "Junior Designer", org: "Paper Lantern Studio", place: "New York, NY", start: "Jul 2018", end: "Jan 2021",
+        blocks: [
+          { id: "b-museum", text: "Designed the wayfinding and visitor map for a museum with 90,000 visitors a year.", facts: "Print and signs. 90,000 visitors a year. Tested with 20 visitors.", skills: ["Illustrator", "InDesign", "wayfinding"] },
+        ],
+      },
+      { id: "p-bfa", kind: "education", title: "B.F.A. Communication Design", org: "Gowanus School of Art", place: "", start: "2014", end: "2018", blocks: [] },
+    ],
+    finish(w) {
+      const base = newResume(w, "Product design, in-house");
+      base.id = "r-design";
+      base.summary = "Product designer with eight years across agency and freelance work, looking to go deep on one product.";
+      removePick(base, "b-system");
+      removePick(base, "b-museum");
+      const skills = base.sections.at(-1)!;
+      if (skills.type === "lines") skills.lines = [{ id: "l1", label: "Tools", text: "Figma, Illustrator, InDesign, Notion", hidden: false }];
+      base.look.font = "serif";
+      base.updatedAt = "2026-12-21";
+      w.resumes = [base];
+      w.jobs = [
+        {
+          id: "j-lantern", company: "Marigold Credit", title: "Product Designer", url: "", deadline: "", status: "interested", resumeId: "r-design", notes: "", createdAt: "2026-12-20",
+          posting: `Marigold Credit helps people build a credit history. We're hiring a Product Designer to own onboarding.
+
+You'll run user research, prototype in Figma, and grow our design systems with two engineers. You'll work closely with product management and use analytics to decide what to try next.
+
+We're looking for strong prototyping, usability testing, and accessibility skills. Experience in fintech is a plus.`,
+          asked: ["b-checkout", "b-booking", "b-clients", "b-system", "b-museum"],
+          suggestions: [
+            { id: "g1", type: "add", blockId: "b-system", reason: "Design systems are named as a main duty.", state: "open" },
+            { id: "g2", type: "reword", blockId: "b-booking", text: "Designed a booking app for six barbershops with two engineers, lifting repeat bookings 30%.", reason: "Shows close work with engineers and a result.", state: "open" },
+          ],
+          gaps: ["Fintech experience", "Accessibility work"],
         },
       ];
     },
