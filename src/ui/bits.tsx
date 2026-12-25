@@ -1,7 +1,7 @@
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { undo } from "../store";
 
 /* ---- icons ---- */
@@ -20,6 +20,7 @@ const PATHS = {
   back: "M9.5 3.5L5 8l4.5 4.5",
   type: "M2 12.5L5.500 3.500 9 12.500M3.200 9.500h4.600M14 12.500V8M14 10.300a2 2.200 0 1 1-4 0 2 2.200 0 0 1 4 0z",
   whole: "M3.500 2h9v12h-9zM6 5h4M6 7.500h4",
+  search: "M7 11.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9zM10.300 10.300L13.500 13.500",
   wide: "M2 3v10M14 3v10M4.500 8h7M6.500 6l-2 2 2 2M9.500 6l2 2-2 2",
 };
 export type IconName = keyof typeof PATHS;
@@ -84,14 +85,12 @@ export function Area({ label, value, onChange, placeholder, hint, rows = 1, bare
   );
 }
 
-/** `face` shows fixed words in place of the current choice, for a list that acts more like a button. */
-export function Choice<T extends string>({ label, value, options, onChange, bare, className, face }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; bare?: boolean; className?: string; face?: string }) {
+export function Choice<T extends string>({ label, value, options, onChange, bare, className }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; bare?: boolean; className?: string }) {
   const id = useId();
   return (
-    <div className={box(bare, `choice ${face ? "faced " : ""}${className ?? ""}`)}>
+    <div className={box(bare, `choice ${className ?? ""}`)}>
       <label htmlFor={id}>{label}</label>
       <span>
-        {face && <span aria-hidden>{face}</span>}
         <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
           {options.map(([v, l]) => (
             <option key={v} value={v}>
@@ -134,9 +133,9 @@ export function QuickAdd({ label, onAdd }: { label: string; onAdd: (text: string
 
 /* ---- a small menu ---- */
 
-export type MenuItem = { label: string; onClick: () => void; danger?: boolean } | false | null | undefined;
+export type MenuItem = { label: string; onClick: () => void; danger?: boolean; detail?: string; current?: boolean; icon?: IconName } | false | null | undefined;
 
-export function Menu({ label, items, children }: { label: string; items?: MenuItem[]; children?: ReactNode }) {
+export function Menu({ label, items, children, icon, className }: { label: string; items?: MenuItem[]; children?: ReactNode; icon?: IconName; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -152,22 +151,47 @@ export function Menu({ label, items, children }: { label: string; items?: MenuIt
     return () => (document.removeEventListener("pointerdown", away), document.removeEventListener("keydown", key));
   }, [open]);
   return (
-    <div className="menu" ref={ref}>
+    <div className={`menu ${className ?? ""}`.trim()} ref={ref}>
       <button type="button" className="icon" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name={children ? "type" : "more"} />
+        <Icon name={icon ?? (children ? "type" : "more")} />
       </button>
       {open && (
         <div className="menu-list">
           {children}
-          {items?.map((i) => i && (
-            <button type="button" key={i.label} className={i.danger ? "danger" : undefined} onClick={() => (setOpen(false), i.onClick())}>
-              {i.label}
+          {items?.map((i, n) => i && (
+            <button type="button" key={n} className={i.danger ? "danger" : undefined} aria-current={i.current || undefined} onClick={() => (setOpen(false), i.onClick())}>
+              {i.icon && <Icon name={i.icon} />}
+              <span>
+                {i.label}
+                {i.detail && <small>{i.detail}</small>}
+              </span>
+              {i.current && <Icon name="check" />}
             </button>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/* ---- motion ---- */
+
+/** Slides rows marked `data-glide` to their new place. Call the returned function just before the change. */
+export function useGlide(ref: RefObject<HTMLElement | null>) {
+  const before = useRef<Map<string, number> | null>(null);
+  const rows = () => [...(ref.current?.querySelectorAll<HTMLElement>("[data-glide]") ?? [])];
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (!was || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const el of rows()) {
+      const from = was.get(el.dataset.glide!);
+      const by = from === undefined ? 0 : from - el.getBoundingClientRect().top;
+      if (from === undefined) el.animate([{ opacity: 0 }, { opacity: 1 }], 220);
+      else if (by) el.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+  });
+  return () => void (before.current = new Map(rows().map((el) => [el.dataset.glide!, el.getBoundingClientRect().top])));
 }
 
 /* ---- drag to reorder ---- */

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { blockText, uid, usedBy, type Block, type Resume, type Workspace } from "../model";
+import { blockText, uid, usedBy, type Block, type Resume, type RoleKind, type Workspace } from "../model";
 import { update } from "../store";
 import { Area, IconButton, ListField, say } from "./bits";
 
@@ -19,6 +19,8 @@ export function deleteBlock(id: string) {
   });
   say("Accomplishment deleted", true);
 }
+
+export const addLabel = (kind: RoleKind) => (kind === "education" ? "Add honors, coursework or activities" : "Add an accomplishment");
 
 /** Edits an accomplishment where it stands. On a resume, `use` also chooses which wording prints there. */
 export function BlockEditor({ block, ws, close, use, foot }: {
@@ -62,6 +64,7 @@ export function BlockEditor({ block, ws, close, use, foot }: {
       {wordings.map((w, i) => (
         <div className="wording" key={w.id}>
           <Area
+            className="print"
             label={use || !i ? "On the page" : `Wording ${i + 1}`}
             value={w.text}
             autoFocus={!i}
@@ -78,7 +81,7 @@ export function BlockEditor({ block, ws, close, use, foot }: {
           <button type="button" className="link" onClick={addWording}>Write one just for this resume</button>
         </p>
       )}
-      <div data-tour="facts">
+      <div className="pencil" data-tour="facts">
         <Area
           label="The facts behind it"
           value={block.facts}
@@ -86,8 +89,8 @@ export function BlockEditor({ block, ws, close, use, foot }: {
           hint={all && !/\d/.test(all + block.facts) ? "Is there a number that shows it mattered? Rough is fine if you say so." : "Never printed. Suggestions are checked against this."}
           onChange={(v) => edit("facts", (b) => void (b.facts = v))}
         />
+        <ListField label="Skills it shows" value={block.skills} placeholder="Excel, scheduling, customer service" onChange={(v) => edit("skills", (b) => void (b.skills = v))} />
       </div>
-      <ListField label="Skills it shows" value={block.skills} placeholder="Excel, scheduling, customer service" onChange={(v) => edit("skills", (b) => void (b.skills = v))} />
       <div className="ends">
         {foot}
         {!elsewhere.length && <button type="button" className="ghost" onClick={addWording}>Add a wording</button>}

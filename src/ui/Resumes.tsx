@@ -5,8 +5,8 @@ import {
 } from "../model";
 import { go, showSide, useSide } from "../route";
 import { update, useStore } from "../store";
-import { Area, Choice, Field, Icon, IconButton, Menu, QuickAdd, Sortable, say } from "./bits";
-import { BlockEditor, addBlock } from "./Block";
+import { Area, Field, Icon, IconButton, Menu, QuickAdd, Sortable, say, useGlide } from "./bits";
+import { BlockEditor, addBlock, addLabel } from "./Block";
 import { Page } from "./Page";
 
 export function Resumes({ id }: { id?: string }) {
@@ -37,6 +37,7 @@ function Editor({ resume, ws, create }: { resume: Resume; ws: Workspace; create:
   const [hot, setHot] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const pane = useRef<HTMLDivElement>(null);
+  const glide = useGlide(pane);
   const edit = (key: string | undefined, fn: (r: Resume, w: Workspace) => void) =>
     update((w) => {
       const r = w.resumes.find((x) => x.id === resume.id)!;
@@ -74,11 +75,23 @@ function Editor({ resume, ws, create }: { resume: Resume; ws: Workspace; create:
 
   return (
     <div className="split" data-side={side}>
-      <div className="pane" ref={pane}>
+      <div className={`pane ${resume.look.font}`} ref={pane}>
         <div className="titlebar">
           <Field bare className="title" label="Name of this resume" value={resume.name} placeholder="Name this resume" onChange={(v) => edit("name", (r) => void (r.name = v))} />
-          {ws.resumes.length > 1 && <Choice bare face="Switch" label="Switch resume" value={resume.id} onChange={(v) => go("resumes", v)} options={ws.resumes.map((r): [string, string] => [r.id, r.name || "Untitled"])} />}
-          <Menu label="Resume options" items={[{ label: "New resume", onClick: create }, { label: "Duplicate", onClick: duplicate }, { label: "Delete", onClick: remove, danger: true }]} />
+          <Menu
+            icon="down"
+            className="picker"
+            label="Switch resume"
+            items={[
+              ...ws.resumes.map((r) => {
+                const j = ws.jobs.find((x) => x.resumeId === r.id);
+                return { label: r.name || "Untitled", detail: j ? `For ${[j.title, j.company].filter(Boolean).join(" at ") || "untitled job"}` : "Not for a job yet", current: r.id === resume.id, onClick: () => go("resumes", r.id) };
+              }),
+              { label: "New resume", icon: "plus", onClick: create },
+            ]}
+          />
+          <span className="grow" />
+          <Menu label="Resume options" items={[{ label: "Duplicate", onClick: duplicate }, { label: "Delete", onClick: remove, danger: true }]} />
         </div>
         {jobs.length > 0 && (
           <p className="for">
@@ -92,12 +105,13 @@ function Editor({ resume, ws, create }: { resume: Resume; ws: Workspace; create:
           {(s, grip) => (
             <SectionBox
               section={s}
+              count={s.type === "roles" ? tally(s, ws) : ""}
               grip={grip}
               edit={(key, fn) => edit(key && `${key}-${s.id}`, (r) => fn(at(s.id)(r)))}
               remove={() => (edit(undefined, (r) => void (r.sections = r.sections.filter((x) => x.id !== s.id))), say(`${s.title || "Section"} removed`, true))}
             >
               {s.type === "roles" ? (
-                <Roles section={s} ws={ws} resume={resume} used={used} hot={hot} setHot={setHot} open={open} setOpen={setOpen} edit={(fn) => edit(undefined, (r, w) => fn(at(s.id)(r) as RolesSection, r, w))} />
+                <Roles section={s} ws={ws} resume={resume} used={used} hot={hot} setHot={setHot} open={open} setOpen={setOpen} glide={glide} edit={(fn) => edit(undefined, (r, w) => fn(at(s.id)(r) as RolesSection, r, w))} />
               ) : (
                 <Lines section={s} edit={(key, fn) => edit(key, (r) => fn(at(s.id)(r) as LinesSection))} />
               )}
@@ -141,35 +155,46 @@ function Editor({ resume, ws, create }: { resume: Resume; ws: Workspace; create:
 function Header({ ws, resume, edit }: { ws: Workspace; resume: Resume; edit: (key: string, fn: (r: Resume) => void) => void }) {
   const [open, setOpen] = useState(!ws.profile.name);
   return (
-    <section className="who">
+    <section className="who sheet">
       {open ? (
-        <>
+        <div className="who-form">
           <div className="pair">
             <Field label="Your name" value={ws.profile.name} onChange={(v) => update((w) => void (w.profile.name = v), "pname")} />
             <Field label="Headline" value={resume.headline} onChange={(v) => edit("headline", (r) => void (r.headline = v))} placeholder="Office Administrator" />
           </div>
           <Area label="Contact details, one per line" value={ws.profile.contact.join("\n")} rows={3} placeholder={"City, State\nyou@example.com\nlinkedin.com/in/you"} hint="Your name and contact details are shared by all your resumes." onChange={(v) => update((w) => void (w.profile.contact = v.split("\n")), "contact")} />
           <div className="ends"><button type="button" onClick={() => setOpen(false)}>Done</button></div>
-        </>
+        </div>
       ) : (
         <button type="button" className="who-line" onClick={() => setOpen(true)}>
-          <span><b>{ws.profile.name || "Your name"}</b>{resume.headline && `, ${resume.headline}`}</span>
-          <small>{ws.profile.contact.filter(Boolean).join(", ") || "Add contact details"}</small>
+          <b>{ws.profile.name || "Your name"}</b>
+          {resume.headline && <span>{resume.headline}</span>}
+          <small>{ws.profile.contact.filter(Boolean).map((c, i) => <span key={i}>{c}</span>)}{!ws.profile.contact.some(Boolean) && "Add contact details"}</small>
         </button>
       )}
-      <Area label="Summary" value={resume.summary} onChange={(v) => edit("summary", (r) => void (r.summary = v))} placeholder="One or two sentences. Optional." />
+      <Area className="print quiet unlabeled" label="Summary" value={resume.summary} onChange={(v) => edit("summary", (r) => void (r.summary = v))} placeholder="Add a summary in one or two sentences, or leave it out" />
     </section>
   );
 }
 
-function SectionBox({ section, grip, edit, remove, children }: { section: Section; grip: ReactNode; edit: (key: string | undefined, fn: (s: Section) => void) => void; remove: () => void; children: ReactNode }) {
+/** How much of what's written for these roles is on the page. */
+function tally(s: RolesSection, ws: Workspace) {
+  const roles = new Set(s.entries.map((e) => e.roleId));
+  const all = ws.blocks.filter((b) => roles.has(b.roleId) && blockText(b)).length;
+  return all ? `${s.entries.reduce((n, e) => n + e.picks.length, 0)} of ${all} used` : "";
+}
+
+function SectionBox({ section, count, grip, edit, remove, children }: { section: Section; count: string; grip: ReactNode; edit: (key: string | undefined, fn: (s: Section) => void) => void; remove: () => void; children: ReactNode }) {
   return (
     <section className="section" data-hidden={section.hidden || undefined}>
       <header>
         <Field bare className="heading" label="Section title" value={section.title} placeholder="Section title" onChange={(v) => edit("title", (s) => void (s.title = v))} />
-        {grip}
-        <IconButton icon={section.hidden ? "off" : "eye"} label={section.hidden ? "Show this section" : "Hide this section"} pressed={section.hidden} onClick={() => edit(undefined, (s) => void (s.hidden = !s.hidden))} />
-        <Menu label={`${section.title || "Section"} options`} items={[{ label: "Remove section", onClick: remove, danger: true }]} />
+        <span className="n">{section.hidden ? "Hidden" : count}</span>
+        <div className="on-hover">
+          {grip}
+          <IconButton icon={section.hidden ? "off" : "eye"} label={section.hidden ? "Show this section" : "Hide this section"} pressed={section.hidden} onClick={() => edit(undefined, (s) => void (s.hidden = !s.hidden))} />
+          <Menu label={`${section.title || "Section"} options`} items={[{ label: "Remove section", onClick: remove, danger: true }]} />
+        </div>
       </header>
       {children}
     </section>
@@ -179,10 +204,10 @@ function SectionBox({ section, grip, edit, remove, children }: { section: Sectio
 type RolesProps = {
   section: RolesSection; ws: Workspace; resume: Resume; used: Set<string>;
   hot: string | null; setHot: (id: string | null) => void; open: string | null; setOpen: (id: string | null) => void;
-  edit: (fn: (s: RolesSection, r: Resume, w: Workspace) => void) => void;
+  edit: (fn: (s: RolesSection, r: Resume, w: Workspace) => void) => void; glide: () => void;
 };
 
-function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit }: RolesProps) {
+function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit, glide }: RolesProps) {
   const here = new Set(section.entries.map((e) => e.roleId));
   const kinds = new Set(section.entries.map((e) => ws.roles.find((r) => r.id === e.roleId)?.kind));
   const others = ws.roles.filter((r) => !here.has(r.id) && (!kinds.size || kinds.has(r.kind) || section.title === KIND_LABEL[r.kind]));
@@ -192,6 +217,13 @@ function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit }: 
     const block = ws.blocks.find((b) => b.id === blockId);
     if (!block) return null;
     const on = wordingId !== undefined;
+    const toggle = () => {
+      glide();
+      edit((_, r, w) => (on ? removePick(r, blockId) : addPick(w, r, blockId)));
+      setHot(on ? null : blockId);
+      // The row is redrawn in its new place, so keep keyboard focus on it.
+      if (document.activeElement?.closest(`[data-block="${blockId}"]`)) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-block="${blockId}"] input`)?.focus({ preventScroll: true }));
+    };
     const text = blockText(block, wordingId);
     if (open === blockId && on)
       return (
@@ -205,18 +237,18 @@ function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit }: 
         </div>
       );
     return (
-      <div className="item" data-block={blockId} data-on={on || undefined} data-hot={hot === blockId || undefined} data-tour={block === firstSpare ? "spare" : undefined} onMouseEnter={() => setHot(blockId)} onMouseLeave={() => setHot(null)}>
+      <div className="item" data-block={blockId} data-glide={blockId} data-on={on || undefined} data-hot={hot === blockId || undefined} data-tour={block === firstSpare ? "spare" : undefined} onMouseEnter={() => setHot(blockId)} onMouseLeave={() => setHot(null)}>
         <input
           type="checkbox"
           checked={on}
           aria-label={on ? `Take off: ${text}` : `Put on: ${text}`}
-          onChange={() => edit((_, r, w) => (on ? removePick(r, blockId) : addPick(w, r, blockId)))}
+          onChange={toggle}
         />
-        <button type="button" className="text" onClick={() => (on ? setOpen(blockId) : edit((_, r, w) => addPick(w, r, blockId)))}>
+        <button type="button" className="text" onClick={() => (on ? setOpen(blockId) : toggle())}>
           {text || <i>Empty</i>}
           {on && block.wordings.length > 1 && <small>{block.wordings.length} wordings</small>}
         </button>
-        {grip}
+        <div className="on-hover">{grip}</div>
       </div>
     );
   };
@@ -230,19 +262,26 @@ function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit }: 
           const spare = ws.blocks.filter((b) => b.roleId === role.id && !used.has(b.id) && blockText(b));
           return (
             <div className="placed">
-              <header>
-                <div className="grow">
-                  <b>{role.title || "Untitled"}</b>
-                  <span>{[role.org, dates(role)].filter(Boolean).join(", ")}</span>
+              <div className="sheet">
+                <header>
+                  <div className="grow">
+                    <b>{role.title || "Untitled"}</b>
+                    {role.org && <span>{role.org}</span>}
+                  </div>
+                  <span className="n">{dates(role)}</span>
+                  <div className="on-hover">
+                    {grip}
+                    <IconButton icon="x" label={`Take ${role.title || "this"} off this resume`} onClick={() => (edit((s) => void (s.entries = s.entries.filter((e) => e.roleId !== role.id))), say("Taken off this resume", true))} />
+                  </div>
+                </header>
+                <Sortable className="items" items={entry.picks} idOf={(p) => p.blockId} label={(p) => blockText(ws.blocks.find((b) => b.id === p.blockId)!, p.wordingId).slice(0, 40)} onMove={(next) => edit((s) => void (s.entries.find((e) => e.roleId === role.id)!.picks = next))}>
+                  {(p, g) => item(role.id, p.blockId, p.wordingId, g)}
+                </Sortable>
+                <div data-glide={`add-${role.id}`}>
+                  <QuickAdd label={addLabel(role.kind)} onAdd={(t) => (glide(), addBlock(role.id, t, (w, id) => addPick(w, w.resumes.find((r) => r.id === resume.id)!, id)))} />
                 </div>
-                {grip}
-                <IconButton icon="x" label={`Take ${role.title || "this"} off this resume`} onClick={() => (edit((s) => void (s.entries = s.entries.filter((e) => e.roleId !== role.id))), say("Taken off this resume", true))} />
-              </header>
-              <Sortable className="items" items={entry.picks} idOf={(p) => p.blockId} label={(p) => blockText(ws.blocks.find((b) => b.id === p.blockId)!, p.wordingId).slice(0, 40)} onMove={(next) => edit((s) => void (s.entries.find((e) => e.roleId === role.id)!.picks = next))}>
-                {(p, g) => item(role.id, p.blockId, p.wordingId, g)}
-              </Sortable>
-              {spare.length > 0 && <div className="items">{spare.map((b) => <div key={b.id}>{item(role.id, b.id, undefined)}</div>)}</div>}
-              <QuickAdd label="Add an accomplishment" onAdd={(t) => addBlock(role.id, t, (w, id) => addPick(w, w.resumes.find((r) => r.id === resume.id)!, id))} />
+              </div>
+              {spare.length > 0 && <div className="left-off" role="group" aria-label="Left off this resume">{spare.map((b) => <div key={b.id}>{item(role.id, b.id, undefined)}</div>)}</div>}
             </div>
           );
         }}
@@ -262,26 +301,26 @@ function Roles({ section, ws, resume, used, hot, setHot, open, setOpen, edit }: 
 
 function Lines({ section, edit }: { section: LinesSection; edit: (key: string | undefined, fn: (s: LinesSection) => void) => void }) {
   return (
-    <>
+    <div className="sheet lines-sheet">
       <Sortable className="lines" items={section.lines} idOf={(l) => l.id} label={(l) => l.label || "line"} onMove={(next) => edit(undefined, (s) => void (s.lines = next))}>
         {(l, grip) => (
           <div className="line-row" data-hidden={l.hidden || undefined}>
-            <Field className="unlabeled" label="Label" value={l.label} placeholder="Tools" onChange={(v) => edit(`ll-${l.id}`, (s) => void (s.lines.find((x) => x.id === l.id)!.label = v))} />
-            <Area className="unlabeled" label="Details" value={l.text} placeholder="Excel, Google Workspace" onChange={(v) => edit(`lt-${l.id}`, (s) => void (s.lines.find((x) => x.id === l.id)!.text = v))} />
-            {grip}
-            <Menu
-              label={`${l.label || "Line"} options`}
-              items={[
-                { label: l.hidden ? "Show on this resume" : "Hide from this resume", onClick: () => edit(undefined, (s) => { const x = s.lines.find((y) => y.id === l.id)!; x.hidden = !x.hidden; }) },
-                { label: "Delete line", danger: true, onClick: () => (edit(undefined, (s) => void (s.lines = s.lines.filter((x) => x.id !== l.id))), say("Line deleted", true)) },
-              ]}
-            />
+            <Field className="print quiet unlabeled" label="Label" value={l.label} placeholder="Tools" onChange={(v) => edit(`ll-${l.id}`, (s) => void (s.lines.find((x) => x.id === l.id)!.label = v))} />
+            <Area className="print quiet unlabeled" label="Details" value={l.text} placeholder="Excel, Google Workspace" onChange={(v) => edit(`lt-${l.id}`, (s) => void (s.lines.find((x) => x.id === l.id)!.text = v))} />
+            <div className="on-hover">
+              {grip}
+              <Menu
+                label={`${l.label || "Line"} options`}
+                items={[
+                  { label: l.hidden ? "Show on this resume" : "Hide from this resume", onClick: () => edit(undefined, (s) => { const x = s.lines.find((y) => y.id === l.id)!; x.hidden = !x.hidden; }) },
+                  { label: "Delete line", danger: true, onClick: () => (edit(undefined, (s) => void (s.lines = s.lines.filter((x) => x.id !== l.id))), say("Line deleted", true)) },
+                ]}
+              />
+            </div>
           </div>
         )}
       </Sortable>
-      <div className="more-sections">
-        <button type="button" className="ghost" onClick={() => edit(undefined, (s) => void s.lines.push({ id: uid("l"), label: "", text: "", hidden: false }))}><Icon name="plus" /> Add a line</button>
-      </div>
-    </>
+      <button type="button" className="ghost add-line" onClick={() => edit(undefined, (s) => void s.lines.push({ id: uid("l"), label: "", text: "", hidden: false }))}><Icon name="plus" /> Add a line</button>
+    </div>
   );
 }
